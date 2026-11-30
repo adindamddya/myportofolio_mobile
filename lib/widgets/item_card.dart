@@ -1,22 +1,32 @@
 import 'package:flutter/material.dart';
 import 'package:myportofolio_mobile/screens/education_form.dart';
+import 'package:myportofolio_mobile/screens/education_list.dart';
 import 'package:myportofolio_mobile/screens/project_form.dart';
+import 'package:myportofolio_mobile/screens/project_list.dart';
+import 'package:myportofolio_mobile/services/auth_state.dart';
 
 /// Model data untuk item menu tombol pada halaman utama.
 class ItemHomepage {
-  final String name;
-  final IconData icon;
-  final Color color;
-
+  /// Membuat instance [ItemHomepage].
   ItemHomepage(this.name, this.icon, this.color);
+
+  /// Nama label tombol.
+  final String name;
+
+  /// Ikon Material untuk tombol.
+  final IconData icon;
+
+  /// Warna latar tombol.
+  final Color color;
 }
 
 /// Widget kartu aksi berikon dengan efek sentuh Material InkWell.
-/// Membuka formulir terkait via [Navigator.push] atau menampilkan SnackBar.
 class ItemCard extends StatelessWidget {
-  final ItemHomepage item;
-
+  /// Membuat instance [ItemCard].
   const ItemCard(this.item, {super.key});
+
+  /// Item menu yang direpresentasikan kartu ini.
+  final ItemHomepage item;
 
   @override
   Widget build(BuildContext context) {
@@ -25,27 +35,41 @@ class ItemCard extends StatelessWidget {
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
-        onTap: () {
-          if (item.name == "Tambah Edukasi") {
-            Navigator.push(
+        onTap: () async {
+          if (item.name == 'Lihat Edukasi') {
+            await Navigator.push<void>(
               context,
-              MaterialPageRoute(
-                builder: (context) => const EducationFormPage(),
+              MaterialPageRoute<void>(
+                builder: (_) => const EducationListPage(),
               ),
             );
-          } else if (item.name == "Tambah Proyek") {
-            Navigator.push(
+          } else if (item.name == 'Lihat Proyek') {
+            await Navigator.push<void>(
               context,
-              MaterialPageRoute(
-                builder: (context) => const ProjectFormPage(),
+              MaterialPageRoute<void>(builder: (_) => const ProjectListPage()),
+            );
+          } else if (item.name == 'Tambah Edukasi') {
+            final isLoggedIn = await ensureLoggedIn(context);
+            if (!isLoggedIn || !context.mounted) return;
+            await Navigator.push<void>(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => const EducationFormPage(),
               ),
+            );
+          } else if (item.name == 'Tambah Proyek') {
+            final isLoggedIn = await ensureLoggedIn(context);
+            if (!isLoggedIn || !context.mounted) return;
+            await Navigator.push<void>(
+              context,
+              MaterialPageRoute<void>(builder: (_) => const ProjectFormPage()),
             );
           } else {
             ScaffoldMessenger.of(context)
               ..hideCurrentSnackBar()
               ..showSnackBar(
                 SnackBar(
-                  content: Text("Kamu telah menekan tombol ${item.name}!"),
+                  content: Text('Kamu telah menekan tombol ${item.name}!'),
                   behavior: SnackBarBehavior.floating,
                 ),
               );
@@ -57,11 +81,7 @@ class ItemCard extends StatelessWidget {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(
-                  item.icon,
-                  color: Colors.white,
-                  size: 32.0,
-                ),
+                Icon(item.icon, color: Colors.white, size: 32.0),
                 const SizedBox(height: 6.0),
                 Text(
                   item.name,
@@ -80,4 +100,3 @@ class ItemCard extends StatelessWidget {
     );
   }
 }
-
