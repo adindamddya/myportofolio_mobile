@@ -1,10 +1,14 @@
 # MyPortfolio Mobile
 
+[![MyPortfolio Mobile CI/CD](https://github.com/adindamddya/myportofolio_mobile/actions/workflows/main.yaml/badge.svg)](https://github.com/adindamddya/myportofolio_mobile/actions/workflows/main.yaml)
+
 Aplikasi portofolio mobile berbasis Flutter untuk mata kuliah Pemrograman Berbasis Platform (CSGE602022), Fakultas Ilmu Komputer, Universitas Indonesia, Semester Gasal 2026/2027.
 
 **Nama**: Adinda Madya Aliyah  
 **NPM**: 2506656362  
 **Kelas**: PBP C  
+**Repositori Backend Django**: [https://github.com/adindamddya/myportofolio](https://github.com/adindamddya/myportofolio)  
+**URL API Production (PWS)**: [https://adinda-madya-myportofolio.pws.cs.ui.ac.id](https://adinda-madya-myportofolio.pws.cs.ui.ac.id)  
 
 ---
 
@@ -58,6 +62,12 @@ myportofolio_mobile/
   - Menerapkan validasi input teks multi-kolom yang ketat (anti-spasi kosong, limit karakter, dan komparasi rentang tahun 1900–2100).
   - Mengintegrasikan modal `AlertDialog` ringkasan data, tombol *Reset*, dan *SnackBar* umpan balik visual interaktif.
   - Memastikan *zero warnings/errors* pada `flutter analyze` dan kelulusan 100% pada *widget smoke tests*.
+- **Minggu 9 (Individual Assignment 9)**:
+  - Mengimplementasikan model JSON `@JsonSerializable(fieldRename: FieldRename.snake)` untuk `Education` dan `Project` dengan *code generation* `build_runner`.
+  - Membangun `ApiClient` terpusat dengan `ApiException` dan `AuthState` berbasis DRF Token yang disediakan melalui `MultiProvider`.
+  - Mengintegrasikan endpoint publik `GET` dan endpoint terautentikasi `POST`, `PATCH`, `DELETE`, serta toggle `star` dengan penanganan HTTP 401 otomatis.
+  - Membangun `EducationListPage` (`FutureBuilder` + `RefreshIndicator` + state loading/error/empty), `EducationDetailPage`, `LoginPage`, dan `RegisterPage`.
+  - Menambahkan unit test `MockClient` untuk `ApiClient` dan menyiapkan pipeline CI/CD GitHub Actions (`.github/workflows/main.yaml`) menggunakan `very_good_workflows` + unggah artefak `app-release-apk`.
 
 ---
 
@@ -66,6 +76,7 @@ myportofolio_mobile/
 ### Prasyarat
 - Flutter SDK (versi 3.13 ke atas)
 - Google Chrome atau Android Studio (Emulator)
+- Server Backend Django (`myportofolio`) yang aktif
 
 ### Langkah Menjalankan
 1. *Clone* repositori ini:
@@ -77,13 +88,28 @@ myportofolio_mobile/
    ```bash
    flutter pub get
    ```
-3. Jalankan aplikasi di Google Chrome:
+3. Jalankan *code generation* untuk menghasilkan berkas `*.g.dart`:
    ```bash
-   flutter run -d chrome
+   dart run build_runner build --delete-conflicting-outputs
    ```
-4. Jalankan analisis kode statis:
+4. Jalankan aplikasi dengan konfigurasi `API_BASE_URL`:
+   - Untuk **Google Chrome** terhubung ke server Django lokal:
+     ```bash
+     flutter run -d chrome --dart-define=API_BASE_URL=http://localhost:8000
+     ```
+   - Untuk **Android Emulator** terhubung ke server Django lokal:
+     ```bash
+     flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8000
+     ```
+   - Untuk terhubung ke server **Production (PWS)**:
+     ```bash
+     flutter run -d chrome --dart-define=API_BASE_URL=https://adinda-madya-myportofolio.pws.cs.ui.ac.id
+     ```
+5. Jalankan analisis kode statis, pengecekan format, dan pengujian unit/widget:
    ```bash
+   dart format --output=none --set-exit-if-changed .
    flutter analyze
+   flutter test
    ```
 
 ---
@@ -154,6 +180,30 @@ myportofolio_mobile/
 
 ---
 
+### Assignment 9
+
+1. **Mengapa kita menggunakan `@JsonSerializable(fieldRename: FieldRename.snake)` dan `@JsonKey(includeToJson: false)` alih-alih mengirim objek `Map<String, dynamic>` mentah langsung dari widget? Jelaskan satu *bug* yang dicegah atau dapat dicegah oleh pendekatan ini pada model bagianmu.**
+   - **Konvensi Penamaan Silang (*Cross-Language Convention*)**: Backend Django REST Framework menggunakan konvensi `snake_case` (seperti `field_of_study`, `start_year`, `end_year`, `star_count`, `is_starred`), sedangkan konvensi standar Dart/Flutter menggunakan `lowerCamelCase` (`fieldOfStudy`, `startYear`, `endYear`, `starCount`, `isStarred`). Dengan `@JsonSerializable(fieldRename: FieldRename.snake)`, `json_serializable` secara otomatis memetakan penamaan kedua bahasa saat kompilasi melalui berkas `*.g.dart` tanpa perlu menulis kunci string secara manual yang rawan salah ketik (*typo*).
+   - **`@JsonKey(includeToJson: false)`**: Menjamin bahwa atribut yang hanya dihasilkan oleh server (*server-assigned / read-only*), seperti `id`, `star_count`, `is_starred`, dan `starred_by_names`, hanya dibaca saat deserialisasi (`fromJson`) tetapi tidak pernah ikut dikirimkan dalam payload `toJson()` saat request `POST`.
+   - ***Type Safety* vs `Map<String, dynamic>` Mentah**: Mengirim `Map<String, dynamic>` mentah dari widget tidak memiliki pemeriksaan tipe data saat kompilasi (*compile-time type checking*).
+   - **Contoh *Bug* yang Dicegah**: Pada model `Education`, salah satu potensi *bug* yang dicegah adalah pengiriman `fieldOfStudy` dengan key salah ketik seperti `'fieldOfStudy'` (camelCase) atau `'field_study'` yang akan menyebabkan DRF menolak request (HTTP 400 Bad Request karena `field_of_study` wajib diisi) atau mengabaikannya secara diam-diam. Selain itu, jika `id: null` atau `star_count: 0` ikut terkirim di `POST` karena `Map` mentah, server bisa mengalami konflik validasi atau penimpaan field *read-only*. `json_serializable` memastikan key, tipe data (`int?` untuk `startYear`/`endYear`, `String` untuk `school`), dan pengecualian field `includeToJson: false` selalu akurat.
+
+2. **Mengapa `Future` yang diteruskan ke `FutureBuilder` harus diinisialisasi di dalam `initState()` alih-alih langsung di dalam `build()`, dan mengapa `ApiClient` sebaiknya melempar `ApiException` daripada mengembalikan `null` pada respons HTTP non-2xx?**
+   - **Mengapa `Future` Diinisialisasi di `initState()`**: Di Flutter, method `build()` dapat dipanggil berkali-kali oleh framework (misalnya saat keyboard muncul, animasi berjalan, orientasi layar berubah, atau `setState()` dipanggil). Jika pemanggilan HTTP (`apiClient.fetchEducations()`) diletakkan langsung di dalam `build()`, setiap *rebuild* akan memicu request jaringan baru berulang-ulang, menyebabkan aplikasi berkedip kembali ke indikator loading, pemborosan kuota/beban server, hingga potensi *infinite rebuild loop*. Dengan menyimpannya dalam variabel state (`late Future<List<Education>> _educationsFuture;`) di dalam `initState()`, request hanya dijalankan sekali saat halaman dibuat dan hanya diperbarui secara eksplisit saat pengguna melakukan *pull-to-refresh* atau menekan tombol *Retry*.
+   - **Mengapa `ApiClient` Melempar `ApiException` daripada Mengembalikan `null`**: Mengembalikan `null` menyamarkan penyebab kegagalan yang sebenarnya—pemanggil tidak dapat membedakan apakah data memang kosong, server mengalami galat 500, input ditolak (400), atau token sudah tidak valid (401 Unauthorized). Dengan melempar `ApiException(statusCode, message)`, lapisan UI dapat membedakan jenis kesalahan secara presisi: misalnya pada `FutureBuilder` menampilkan pesan error spesifik beserta tombol *Retry*, dan pada formulir jika `statusCode == 401`, aplikasi langsung membersihkan sesi (`authState.clearSession()`) dan mengarahkan pengguna untuk login ulang.
+
+3. **Bandingkan `SessionAuthentication` milik Django (dari Tutorial 04/07) dengan `TokenAuthentication` milik DRF (dari Tutorial 10). Mengapa `myportofolio_mobile` menggunakan `TokenAuthentication` sementara `SessionAuthentication` tetap diaktifkan pada *backend* Django?**
+   - **`SessionAuthentication`**: Mengandalkan *session cookie* (`sessionid`) yang disimpan di browser dan dikirim otomatis pada setiap request ke domain yang sama, serta mewajibkan token **CSRF** (`X-CSRFToken`) pada method non-safe (`POST`, `PATCH`, `DELETE`) untuk mencegah serangan Cross-Site Request Forgery. Cocok untuk aplikasi web browser pada origin yang sama.
+   - **`TokenAuthentication`**: Bersifat *stateless* tanpa cookie maupun CSRF. Klien mengirimkan token unik milik pengguna secara eksplisit melalui header HTTP `Authorization: Token <key>` pada setiap request terproteksi.
+   - **Mengapa Keduanya Aktif Bersamaan**: Aplikasi mobile native (`myportofolio_mobile`) tidak menggunakan browser cookie jar secara otomatis dan berkomunikasi lintas-origin/perangkat, sehingga `TokenAuthentication` jauh lebih bersih, ringan, dan portabel untuk API mobile. Di sisi lain, halaman web portofolio Django (yang memakai AJAX `fetch()` dari browser di Tutorial 07 / Assignment 6) tetap membutuhkan `SessionAuthentication` dan mekanisme session login web yang sudah ada. DRF mendukung daftar multi-autentikasi (`[SessionAuthentication, TokenAuthentication]`) sehingga satu backend yang sama dapat melayani klien web dan klien mobile secara bersamaan tanpa merusak fitur masing-masing.
+
+4. **Jelaskan peran job `build` (`very_good_workflows`) dan `build_apk` dalam pipeline `.github/workflows/main.yaml` milikmu (termasuk pemeriksaan apa saja yang dijalankan `very_good_workflows` di balik layar). Mengapa berkas `*.g.dart` dimasukkan ke `.gitignore` meskipun CI membutuhkannya untuk menganalisis dan membangun aplikasi?**
+   - **Peran Job `build` (`VeryGoodOpenSource/very_good_workflows`)**: Merupakan *reusable workflow* standar industri untuk menjamin kualitas kode secara otomatis sebelum aplikasi dikemas. Di balik layar, job ini menjalankan serangkaian pemeriksaan ketat: mengunduh dependensi (`flutter pub get`), menjalankan langkah `setup` (`dart run build_runner build`), memeriksa format kode (`dart format --output=none --set-exit-if-changed .`), melakukan analisis statis (`flutter analyze`), serta menjalankan seluruh unit dan widget test (`flutter test`) termasuk pengecekan cakupan pengujian.
+   - **Peran Job `build_apk`**: Bergantung pada keberhasilan job `build` (`needs: build`). Job ini men-checkout kode, menyiapkan Flutter SDK versi stabil, menjalankan `build_runner` untuk menghasilkan berkas `*.g.dart`, mengompilasi aplikasi menjadi berkas rilis Android (`flutter build apk --release --dart-define=API_BASE_URL=...`), lalu mengunggah hasilnya sebagai artefak GitHub Actions bernama `app-release-apk` yang dapat diunduh langsung.
+   - **Mengapa `*.g.dart` Tetap Diabaikan di `.gitignore`**: Berkas `*.g.dart` adalah artefak turunan (*generated code*) hasil kompilasi `build_runner`, bukan kode sumber yang ditulis manusia. Menyimpannya di Git akan mengotori riwayat *diff* pada setiap perubahan kecil di model, berisiko memicu *merge conflict* saat kolaborasi, dan berpotensi membuat kode tidak sinkron jika pengembang lupa memperbaruinya. Karena dapat direproduksi secara deterministik kapan saja dari berkas sumber model melalui `dart run build_runner build`, praktik terbaik adalah mengecualikannya dari Git (`.gitignore`) dan membiarkan pipeline CI/CD men-generate ulang secara otomatis sebelum tahap analisis dan build.
+
+---
+
 ## 🤖 Analisis Kritis & Keterangan Penggunaan AI (AI Disclosure)
 
 Dalam pengerjaan Individual Assignment 8 ini, saya memanfaatkan alat bantu kecerdasan buatan (*AI Assistant* Google Antigravity / Gemini) secara etis dan bertanggung jawab sebagai sarana konsultasi teknis, akselerasi pengembangan, dan reviu kode.
@@ -181,9 +231,10 @@ Berikut adalah kutipan log prompting nyata yang digunakan selama proses pengemba
 > 3. Menambahkan validasi `int.tryParse()` untuk rentang tahun realistis (1900–2100) dan komparasi kronologis `endYear >= startYear`.
 > 4. Menambahkan tombol *Reset*, animasi *SnackBar* hijau, dan ikon pada setiap baris *AlertDialog*.
 
-### Analisis Kritis Keterbatasan AI & Perbaikan Manual yang Dilakukan:
+### Analisis Kritis Keterbatasan AI & Perbaikan Manual yang Dilakukan (Tugas 8 & 9):
 Meskipun AI sangat membantu dalam mempercepat penyusunan sintaks dasar, saya menemukan beberapa kelemahan dan keterbatasan AI yang memerlukan perbaikan manual secara mandiri:
 - **Kecenderungan Mengabaikan Modularitas**: AI awalnya menempatkan widget `ItemCard` dan `InfoCard` bercampur di dalam `lib/screens/menu.dart`. Saya melakukan *refactoring* manual dengan memisahkan kedua widget tersebut ke dalam berkas tersendiri di `lib/widgets/item_card.dart` dan `lib/widgets/info_card.dart` agar memenuhi kriteria nilai tertinggi pada rubrik struktur kode PBP.
-- **Validasi Angka dan Relasi Waktu yang Kurang Ketat**: Kode generator AI awal hanya memeriksa `isEmpty` pada kolom tahun dan tidak memverifikasi apakah angka tahun masuk akal secara kronologis. Saya menambahkan validasi manual menggunakan `int.tryParse()` dengan batas rentang realistis (1900–2100) serta logika komparasi `parsedEnd < parsedStart` untuk memastikan tahun kelulusan tidak mendahului tahun mulai pendidikan.
-- **Peningkatan UX Interaktif (Beyond Instructions)**: Untuk memenuhi nilai 4 pada rubrik fungsionalitas, saya menambahkan tombol **Reset** interaktif dengan konfirmasi visual `SnackBar` hijau setelah dialog ditutup, serta merapikan tipografi `AlertDialog` menggunakan ikon status.
-- **Koreksi Peringatan Linter Dart**: Terdapat beberapa peringatan `missing const`, penggunaan `WidgetStateProperty.all` untuk Flutter versi terbaru, dan aturan `SingleChildScrollView` yang saya perbaiki secara manual sehingga perintah `flutter analyze` menghasilkan luaran bersih *No issues found!*.
+- **Ketergantungan Plugin Native pada Windows (`shared_preferences`)**: Saran awal AI menyertakan `shared_preferences` yang memicu kegagalan *symlink* pada Windows tanpa Developer Mode. Saya mengevaluasi ulang kebutuhan dan menghapus plugin tersebut sehingga `AuthState` tetap murni berbasis memori (*lightweight*) tanpa mengorbankan fungsionalitas.
+- **Integrasi `build_runner` pada `very_good_workflows` CI**: AI sempat melewatkan fakta bahwa berkas `*.g.dart` diabaikan oleh `.gitignore` sehingga pipeline `very_good_workflows` akan gagal jika langsung menganalisis tanpa code generation. Saya menambahkan parameter `setup: dart run build_runner build --delete-conflicting-outputs` dan `coverage_excludes: '**/*.g.dart'` secara eksplisit di `.github/workflows/main.yaml`.
+- **Validasi Angka dan Relasi Waktu yang Kurang Ketat**: Kode generator AI awal hanya memeriksa `isEmpty` pada kolom tahun. Saya menambahkan validasi manual menggunakan `int.tryParse()` dengan batas rentang realistis (1900–2100) serta logika komparasi `parsedEnd < parsedStart`.
+- **Pengujian Otomatis dengan `MockClient`**: Untuk memastikan `ApiClient` andal dalam menangani respons 2xx dan error 401 tanpa bergantung pada server aktif saat CI berjalan, saya menulis unit test independen di `test/api_client_test.dart` menggunakan `MockClient`.
